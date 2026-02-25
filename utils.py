@@ -33,8 +33,13 @@ def is_ip_address(hostname):
 
 def analyze_url(url):
     """Return heuristic indicators for a given URL."""
-    parsed = urlparse(url)
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return {'error': 'Invalid URL format'}
+        
     hostname = parsed.hostname or ''
+    path = parsed.path or ''
 
     heuristics = {}
     heuristics['uses_https'] = parsed.scheme.lower() == 'https'
@@ -42,10 +47,16 @@ def analyze_url(url):
     heuristics['long_url'] = len(url) > 75
     heuristics['ip_in_domain'] = is_ip_address(hostname)
     heuristics['suspicious_chars'] = bool(re.search(r"[%<>\\\\]", url))
-    heuristics['has_double_slash_in_path'] = '//' in parsed.path
+    heuristics['has_double_slash_in_path'] = '//' in path
     heuristics['host_length'] = len(hostname)
     heuristics['num_subdomains'] = hostname.count('.')
     heuristics['uses_punycode'] = hostname.startswith('xn--') if hostname else False
+    
+    # New Heuristics
+    keywords = ['login', 'verify', 'secure', 'account', 'update', 'banking', 'signin', 'wp-admin', 'billing']
+    heuristics['has_malicious_keywords'] = any(kw in url.lower() for kw in keywords)
+    heuristics['multiple_extensions'] = bool(re.search(r'\.(php|html|asp|aspx)\.(exe|zip|scr|msi|bat)$', url.lower()))
+    heuristics['shortened_url'] = any(s in hostname.lower() for s in ['bit.ly', 'goo.gl', 't.co', 'tinyurl.com', 'is.gd', 'buff.ly'])
 
     return heuristics
 
@@ -301,17 +312,25 @@ def compute_risk_score(heuristics, vt_result=None, urlhaus=None, phishtank=None,
 
     # Heuristics weights
     h_weights = {
-        'ip_in_domain': 3,
-        'has_at_symbol': 2,
+        'ip_in_domain': 5,
+        'has_at_symbol': 3,
         'long_url': 1,
         'suspicious_chars': 2,
-        'has_double_slash_in_path': 1,
-        'uses_punycode': 3
+        'has_double_slash_in_path': 2,
+        'uses_punycode': 4,
+        'has_malicious_keywords': 3,
+        'multiple_extensions': 6,
+        'shortened_url': 2
     }
     for k, w in h_weights.items():
         if heuristics.get(k):
             score += w
             breakdown.append({'signal': k, 'points': w, 'detail': heuristics.get(k)})
+
+    # Scheme check
+    if not heuristics.get('uses_https'):
+        score += 2
+        breakdown.append({'signal': 'unsecured_http', 'points': 2, 'detail': False})
 
     # subdomain and host length
     try:

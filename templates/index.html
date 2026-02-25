@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Malicious Link Detector | Phishing Security</title>
+    <meta name="description"
+        content="Check any URL for suspicious behavior, phishing attempts, and known malware using multiple security engines and heuristics.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@400;500;600&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+</head>
+
+<body>
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+
+    <main class="container">
+        <header class="header">
+            <h1 id="mainTitle">Malicious Link Detector</h1>
+            <p class="subtitle">Enter a URL to analyze its risk level using heuristics and global threat intelligence
+            </p>
+        </header>
+
+        <section class="search-section">
+            <form id="checkForm" class="glass-form">
+                <div class="input-wrapper">
+                    <input type="text" id="urlInput" placeholder="https://example-phishing-site.com" required
+                        autocomplete="off">
+                    <div id="suggestions" class="suggestions-dropdown" style="display: none;"></div>
+                    <div class="input-glow"></div>
+                </div>
+                <button type="submit" id="checkBtn">
+                    <span class="btn-text">Analyze URL</span>
+                    <span class="loading-spinner" style="display: none;"></span>
+                </button>
+            </form>
+        </section>
+
+        <section id="results" class="results-container">
+            <!-- Results will be injected here -->
+        </section>
+
+        <footer class="footer">
+            <div class="next-update-footer">
+                <table class="roadmap-table">
+                    <thead>
+                        <tr>
+                            <th colspan="2">Upcoming Feature Roadmap</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="feature-label">Engine Integration</td>
+                            <td class="feature-value">PhishTank, URLHaus, AlienVault</td>
+                        </tr>
+                        <tr>
+                            <td class="feature-label">Security Features</td>
+                            <td class="feature-value">Deep Link Scanning, Browser Extension</td>
+                        </tr>
+                        <tr>
+                            <td class="feature-label">Next Update</td>
+                            <td class="feature-value">Expected by end of December 2026</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>&copy; 2026 Security Shield. Protective Analysis Intelligence.</p>
+        </footer>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+
+</html>

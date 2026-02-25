@@ -1,137 +1,236 @@
+let urlHistory = [];
+
 document.getElementById('checkForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const url = document.getElementById('urlInput').value.trim();
-  const results = document.getElementById('results');
-  results.innerHTML = '<div class="result-block">Checking...</div>';
+    e.preventDefault();
+    const urlInput = document.getElementById('urlInput');
+    const checkBtn = document.getElementById('checkBtn');
+    const btnText = checkBtn.querySelector('.btn-text');
+    const spinner = checkBtn.querySelector('.loading-spinner');
+    const resultsContainer = document.getElementById('results');
 
-  try {
-    const resp = await fetch('/api/check', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({url})
-    });
-    const data = await resp.json();
-    if (resp.status !== 200) {
-      results.innerHTML = '<div class="result-block">Error: ' + (data.error || resp.statusText) + '</div>';
-      return;
+    const url = urlInput.value.trim();
+    if (!url) return;
+
+    // URL Validation (Supports domains, IPv4, and ports)
+    const urlPattern = /^(https?:\/\/)?(([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9][a-z0-9-]{0,61}[a-z0-9]|localhost|(\d{1,3}\.){3}\d{1,3})(:\d+)?(\/[-a-z0-9@:%_\+.~#?&//=]*)?$/i;
+    if (!urlPattern.test(url)) {
+        resultsContainer.innerHTML = `
+            <div class="result-card" style="border-color: var(--malicious)">
+                <h3 style="color: var(--malicious); margin-bottom: 10px;">Invalid Link</h3>
+                <p>Please enter a valid URL (e.g., https://example.com or example.com) to analyze.</p>
+            </div>
+        `;
+        return;
     }
 
-    // Build non-collapsible header with URL and verdict
-    let html = `<div class="result-block"><strong>Testing URL:</strong> ${url}</div>`;
-    
-    if (data.score) {
-      const verdictColor = data.score.verdict === 'Likely harmless' ? '#28a745' : 
-                          data.score.verdict === 'Suspicious' ? '#ffc107' : '#dc3545';
-      html += `<div class="result-block" style="border-left: 4px solid ${verdictColor}; padding-left: 12px;">
-        <h3 style="margin-top: 0; color: ${verdictColor};">${data.score.verdict}</h3>
-        <small><strong>Risk Score:</strong> ${data.score.score}</small>`;
-      
-      if (data.score.breakdown && data.score.breakdown.length) {
-        html += '<div style="margin-top: 8px;"><strong>Risk Signals:</strong><ul style="margin: 4px 0;">';
-        data.score.breakdown.forEach(b => {
-          html += `<li><strong>${b.signal}:</strong> +${b.points} — ${b.detail}</li>`;
+    // Loading state
+    btnText.style.display = 'none';
+    spinner.style.display = 'block';
+    checkBtn.disabled = true;
+    resultsContainer.innerHTML = '';
+
+    try {
+        const resp = await fetch('/api/check', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url })
         });
-        html += '</ul></div>';
-      }
-      html += '</div>';
-    }
-    
-    // Build collapsible sections for additional details
-    const sections = [];
-    
-    // Other sections (closed by default)
-    sections.push({
-      title: 'Heuristics',
-      content: '<ul>' + Object.keys(data.heuristics).map(k=>`<li><strong>${k}:</strong> ${JSON.stringify(data.heuristics[k])}</li>`).join('') + '</ul>',
-      open: false
-    });
-    
-    sections.push({
-      title: 'VirusTotal',
-      content: data.virustotal ? '<pre>' + JSON.stringify(data.virustotal.stats || data.virustotal, null, 2) + '</pre>' : '<div class="small-muted">Not configured</div>',
-      open: false
-    });
-    
-    sections.push({
-      title: 'URLhaus',
-      content: data.urlhaus && data.urlhaus.error ? 
-        `<div class="small-muted">⚠ Service unavailable: ${data.urlhaus.error}</div>` : 
-        (data.urlhaus ? '<pre>' + JSON.stringify(data.urlhaus, null, 2) + '</pre>' : '<div class="small-muted">No data</div>'),
-      open: false
-    });
-    
-    sections.push({
-      title: 'PhishTank',
-      content: data.phishtank && data.phishtank.error ? 
-        `<div class="small-muted">⚠ Service unavailable: ${data.phishtank.error}</div>` : 
-        (data.phishtank ? '<pre>' + JSON.stringify(data.phishtank, null, 2) + '</pre>' : '<div class="small-muted">No data</div>'),
-      open: false
-    });
-    
-    sections.push({
-      title: 'SSL Certificate',
-      content: data.ssl ? '<pre>' + JSON.stringify(data.ssl, null, 2) + '</pre>' : '<div class="small-muted">No data</div>',
-      open: false
-    });
-    
-    sections.push({
-      title: 'Domain Info',
-      content: data.domain ? '<pre>' + JSON.stringify(data.domain, null, 2) + '</pre>' : '<div class="small-muted">No data</div>',
-      open: false
-    });
 
-    // Render all collapsible sections
-    const sectionsContainer = document.createElement('div');
-    sections.forEach((sec) => {
-      const sectionDiv = document.createElement('div');
-      sectionDiv.className = 'section';
-      
-      const heading = document.createElement('div');
-      heading.className = 'section-heading';
-      heading.innerHTML = sec.title + '<span class="caret">▸</span>';
-      
-      const content = document.createElement('div');
-      content.className = 'section-content';
-      
-      // Format content based on type
-      if (sec.content.includes('<pre>')) {
-        // Handle JSON pre-formatted content
-        const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = sec.content;
-        const preElement = tempDiv.querySelector('pre');
-        if (preElement) {
-          preElement.textContent = preElement.textContent; // Re-set as text to prevent any HTML interpretation
-          content.appendChild(preElement);
-        } else {
-          content.innerHTML = sec.content;
+        const data = await resp.json();
+
+        if (resp.status !== 200) {
+            throw new Error(data.error || 'Check failed');
         }
-      } else if (sec.content.includes('error') || sec.content.toLowerCase().includes('unavailable')) {
-        // For error messages, show in muted style
-        const errorDiv = document.createElement('div');
-        errorDiv.className = 'small-muted';
-        errorDiv.innerHTML = sec.content;
-        content.appendChild(errorDiv);
-      } else {
-        content.innerHTML = sec.content;
-      }
-      
-      sectionDiv.appendChild(heading);
-      sectionDiv.appendChild(content);
-      sectionsContainer.appendChild(sectionDiv);
-      
-      // Add click handler for toggle
-      heading.addEventListener('click', () => {
-        content.classList.toggle('open');
-        const caret = heading.querySelector('.caret');
-        caret.textContent = content.classList.contains('open') ? '▾' : '▸';
-      });
+
+        renderResults(data);
+        updateHistory(url);
+    } catch (error) {
+        resultsContainer.innerHTML = `
+            <div class="result-card" style="border-color: var(--malicious)">
+                <h3 style="color: var(--malicious); margin-bottom: 10px;">Error</h3>
+                <p>${error.message}</p>
+            </div>
+        `;
+    } finally {
+        btnText.style.display = 'block';
+        spinner.style.display = 'none';
+        checkBtn.disabled = false;
+    }
+});
+
+function renderResults(data) {
+    const container = document.getElementById('results');
+    const score = data.score || { score: 0, verdict: 'Unknown', breakdown: [] };
+    const url = data.url || 'Unknown URL';
+
+    let badgeClass = 'badge-safe';
+    if (score.verdict === 'Malicious') badgeClass = 'badge-malicious';
+    else if (score.verdict === 'Suspicious') badgeClass = 'badge-suspicious';
+
+    let html = `
+        <div class="result-card">
+            <div style="margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid var(--glass-border); overflow: hidden;">
+                <span style="color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Testing on URL</span>
+                <div style="color: var(--primary); font-family: monospace; overflow-wrap: break-word; word-break: break-word; margin-top: 10px; font-size: 0.95rem; line-height: 1.5; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.05);">${url}</div>
+            </div>
+
+            <div class="verdict-header">
+                <div class="score-display">
+                    <span class="score-number">${score.score}</span>
+                    <div class="score-label">Risk<br>Score</div>
+                </div>
+                <span class="verdict-badge ${badgeClass}">${score.verdict}</span>
+            </div>
+            
+            <div class="analysis-details">
+                ${renderAccordion('Risk Signals', renderSignals(score.breakdown), true)}
+                ${renderAccordion('Heuristics', renderHeuristics(data.heuristics))}
+                ${data.virustotal ? renderAccordion('VirusTotal Analysis', `<pre>${JSON.stringify(data.virustotal.stats || data.virustotal, null, 2)}</pre>`) : ''}
+                ${data.ssl ? renderAccordion('SSL Certificate', renderSSL(data.ssl)) : ''}
+                ${data.domain ? renderAccordion('Domain Intelligence', renderDomain(data.domain)) : ''}
+                ${data.urlhaus && data.urlhaus.query_status === 'ok' ? renderAccordion('URLhaus Report', `<pre>${JSON.stringify(data.urlhaus.data, null, 2)}</pre>`) : ''}
+                ${renderAccordion('Intelligence Updates', renderUpdates(), false)}
+            </div>
+        </div>
+    `;
+
+    container.innerHTML = html;
+
+    // Attach toggle events
+    document.querySelectorAll('.section-label').forEach(label => {
+        label.addEventListener('click', () => {
+            label.parentElement.classList.toggle('open');
+        });
     });
-    
-    results.innerHTML = html;
-    results.appendChild(sectionsContainer);
-    document.getElementById('urlInput').value = ''; // Clear input after results
-    
-  } catch (error) {
-    results.innerHTML = '<div class="result-block">Error: ' + error.message + '</div>';
-  }
+}
+
+function renderAccordion(title, content, isOpen = false) {
+    return `
+        <div class="section ${isOpen ? 'open' : ''}">
+            <div class="section-label">
+                ${title}
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 4L6 8L10 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="section-content">
+                ${content}
+            </div>
+        </div>
+    `;
+}
+
+function renderSignals(breakdown) {
+    if (!breakdown || !breakdown.length) return '<p class="subtitle">No major risk signals detected.</p>';
+    return `
+        <div class="signal-list">
+            ${breakdown.map(b => `
+                <div class="signal-item">
+                    <span>${b.signal.replace(/_/g, ' ')}</span>
+                    <span class="p-points">+${b.points}</span>
+                </div>
+            `).join('')}
+        </div>
+    `;
+}
+
+function renderHeuristics(h) {
+    return `
+        <div class="signal-list">
+            ${Object.entries(h).map(([k, v]) => `
+                <div class="signal-item">
+                    <span>${k.replace(/_/g, ' ')}</span>
+                    <span style="color: ${v === true ? 'var(--malicious)' : 'var(--text-muted)'}">${v}</span>
+                </div>
+            `).join('')}
+        </div>
+    `;
+}
+
+function renderSSL(ssl) {
+    if (ssl.error) return `<p style="color: var(--malicious)">${ssl.error}</p>`;
+    return `<pre>${JSON.stringify(ssl, null, 2)}</pre>`;
+}
+
+function renderDomain(domain) {
+    return `
+        <div class="signal-list">
+            <div class="signal-item"><span>Resolved IP</span><span>${domain.resolved_ip || 'N/A'}</span></div>
+            ${domain.whois ? `<div class="signal-item"><span>Registrar</span><span>${domain.whois.registrar || 'N/A'}</span></div>` : ''}
+            ${domain.whois_rdap ? `<div class="signal-item"><span>Creation Date</span><span>${domain.whois_rdap.creation_date || 'N/A'}</span></div>` : ''}
+        </div>
+        <pre>${JSON.stringify(domain, null, 2)}</pre>
+    `;
+}
+
+function renderUpdates() {
+    const now = new Date();
+    const nextUpdate = new Date(now.getTime() + 60 * 60 * 1000); // 1 hour typical
+    return `
+        <div class="signal-list">
+            <div class="signal-item">
+                <span style="color: var(--primary);">Next Intelligence Cycle</span>
+                <span style="font-weight: 600;">${nextUpdate.toLocaleTimeString()}</span>
+            </div>
+            <p class="subtitle" style="margin-top: 10px; font-size: 0.8rem;">
+                Intelligence engines (URLhaus, PhishTank) are refreshed every hour. VirusTotal and SSL reports are cached for 6-12 hours to maintain performance.
+            </p>
+        </div>
+    `;
+}
+
+function updateHistory(url) {
+    if (!urlHistory.includes(url)) {
+        urlHistory.unshift(url);
+        urlHistory = urlHistory.slice(0, 8); // Keep last 8 suggestions
+    }
+}
+
+function renderHistory(filter = '') {
+    const suggestionsDiv = document.getElementById('suggestions');
+    if (!suggestionsDiv) return;
+
+    const filtered = urlHistory.filter(url => url.toLowerCase().includes(filter.toLowerCase()));
+
+    if (filtered.length > 0) {
+        suggestionsDiv.innerHTML = filtered.map(url => `
+            <div class="suggestion-item" data-url="${url}"><span>${url}</span></div>
+        `).join('');
+        suggestionsDiv.style.display = 'block';
+    } else {
+        suggestionsDiv.style.display = 'none';
+    }
+
+    // Attach click events to suggestion items
+    document.querySelectorAll('.suggestion-item').forEach(item => {
+        item.addEventListener('mousedown', (e) => {
+            // Use mousedown instead of click to fire before blur
+            const urlInput = document.getElementById('urlInput');
+            urlInput.value = item.getAttribute('data-url');
+            suggestionsDiv.style.display = 'none';
+            // Optional: auto-submit? Let's leave it for the user to decide
+        });
+    });
+}
+
+// Event Listeners for Suggestions
+const urlInput = document.getElementById('urlInput');
+const suggestionsDiv = document.getElementById('suggestions');
+
+urlInput.addEventListener('focus', () => {
+    renderHistory(urlInput.value);
+});
+
+urlInput.addEventListener('input', () => {
+    renderHistory(urlInput.value);
+});
+
+urlInput.addEventListener('blur', () => {
+    // Delay hiding to allow mousedown on suggestions to fire
+    setTimeout(() => {
+        suggestionsDiv.style.display = 'none';
+    }, 200);
+});
+
+// Initialize on load
+document.addEventListener('DOMContentLoaded', () => {
+    // History is now session-only (clears on refresh)
 });
